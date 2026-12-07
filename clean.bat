@@ -16,6 +16,7 @@ if %ERRORLEVEL%==0 (
 
 echo Python 3.9+ is required to run System Cleaner.
 echo Download Python from https://www.python.org/downloads/ and try again.
+if "%~1"=="" pause
 exit /b 1
 
 :done

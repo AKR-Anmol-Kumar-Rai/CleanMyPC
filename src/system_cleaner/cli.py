@@ -11,12 +11,7 @@ from typing import Sequence
 
 from . import __version__
 from .cleaner import execute_clean
-from .models import (
-    ALL_SAFE_CATEGORIES,
-    DEFAULT_CATEGORIES,
-    CleanCategory,
-    CleanSummary,
-)
+from .models import DEFAULT_CATEGORIES, CleanCategory, CleanSummary
 from .scanner import scan_targets
 from .targets import discover_targets
 
@@ -45,15 +40,11 @@ def _color(text: str, code: str, enabled: bool) -> str:
     return f"\033[{code}m{text}\033[0m"
 
 
-def _parse_categories(raw_values: Sequence[str] | None, use_all: bool) -> tuple[list[CleanCategory], bool]:
-    if use_all:
-        return list(ALL_SAFE_CATEGORIES), False
-
+def _parse_categories(raw_values: Sequence[str] | None) -> list[CleanCategory]:
     if not raw_values:
-        return list(DEFAULT_CATEGORIES), False
+        return list(DEFAULT_CATEGORIES)
 
     selected: list[CleanCategory] = []
-    include_trash = False
     valid_names = {c.value: c for c in CleanCategory}
 
     for raw in raw_values:
@@ -62,7 +53,7 @@ def _parse_categories(raw_values: Sequence[str] | None, use_all: bool) -> tuple[
             if not name:
                 continue
             if name == "all":
-                for cat in ALL_SAFE_CATEGORIES:
+                for cat in DEFAULT_CATEGORIES:
                     if cat not in selected:
                         selected.append(cat)
                 continue
@@ -72,26 +63,25 @@ def _parse_categories(raw_values: Sequence[str] | None, use_all: bool) -> tuple[
                     f"Unknown category '{name}'. Valid choices: {choices}, all"
                 )
             cat = valid_names[name]
-            if cat == CleanCategory.TRASH:
-                include_trash = True
-            elif cat not in selected:
+            if cat not in selected:
                 selected.append(cat)
 
-    return selected, include_trash
+    return selected
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="system-cleaner",
         description=(
-            "Safely scan and remove temporary files, caches, and logs to reclaim disk space."
+            "Safely scan and remove temporary files and temporary logs only, "
+            "leaving personal data, browser profiles, and caches untouched."
         ),
     )
     parser.add_argument(
         "-n",
         "--dry-run",
         action="store_true",
-        help="Preview files and reclaimable space without deleting anything.",
+        help="Preview temporary files/logs and reclaimable space without deleting anything.",
     )
     parser.add_argument(
         "-y",
@@ -104,20 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--categories",
         action="append",
         metavar="LIST",
-        help=(
-            "Comma-separated categories to clean: temp, cache, logs, browsers, dev, trash, all. "
-            "Default: temp,cache,logs."
-        ),
-    )
-    parser.add_argument(
-        "--all",
-        action="store_true",
-        help="Include all safe categories (temp, cache, logs, browsers, dev).",
-    )
-    parser.add_argument(
-        "--include-trash",
-        action="store_true",
-        help="Also empty the OS Recycle Bin / Trash (disabled by default).",
+        help="Comma-separated categories to clean: temp, logs, all. Default: temp,logs.",
     )
     parser.add_argument(
         "--min-age",
@@ -136,13 +113,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--list-targets",
         action="store_true",
-        help="List target paths for this OS and exit without scanning.",
+        help="List temporary file/log target paths for this OS and exit without scanning.",
     )
     parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
-        help="Show top discovered files and detailed warnings.",
+        help="Show largest discovered files and detailed warnings.",
     )
     parser.add_argument(
         "--json",
@@ -166,8 +143,6 @@ def _summary_to_dict(summary: CleanSummary) -> dict:
         "total_dirs_deleted": summary.total_dirs_deleted,
         "total_bytes_freed": summary.total_bytes_freed,
         "total_skipped_locked": summary.total_skipped_locked,
-        "trash_emptied": summary.trash_emptied,
-        "trash_message": summary.trash_message,
         "categories": {
             cat.value: {
                 "files_found": rep.files_found,
@@ -222,8 +197,6 @@ def _print_clean_result(summary: CleanSummary, color_enabled: bool, verbose: boo
             f"\n{tag} Would remove {summary.total_files_found:,} file(s) "
             f"and free up to {format_bytes(summary.total_bytes_found)}."
         )
-        if summary.trash_message:
-            print(f"  {summary.trash_message}")
         return
 
     tag = _color("[DONE]", "1;32", color_enabled)
@@ -237,8 +210,6 @@ def _print_clean_result(summary: CleanSummary, color_enabled: bool, verbose: boo
             f"  Skipped {summary.total_skipped_locked:,} locked/in-use item(s) "
             "(normal for files currently open by running apps)."
         )
-    if summary.trash_message:
-        print(f"  {summary.trash_message}")
 
     if verbose:
         for cat, rep in summary.categories.items():
@@ -254,11 +225,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--min-age must be 0 or greater.")
 
     try:
-        categories, trash_from_cat = _parse_categories(args.categories, args.all)
+        categories = _parse_categories(args.categories)
     except argparse.ArgumentTypeError as exc:
         parser.error(str(exc))
 
-    include_trash = args.include_trash or trash_from_cat
     targets = discover_targets(categories=categories)
 
     if args.list_targets:
@@ -297,21 +267,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.json:
         _print_scan_table(summary, color_enabled, args.verbose)
 
-    if summary.total_files_found == 0 and not include_trash:
+    if summary.total_files_found == 0:
         if args.json:
             print(json.dumps(_summary_to_dict(summary), indent=2))
         else:
-            print("\nNo cleanable files found. Your system is already tidy!")
+            print("\nNo cleanable temporary files or logs found. Your system is already tidy!")
         return 0
 
     if not args.dry_run and not args.yes:
         if args.json:
             parser.error("--json without --dry-run requires --yes to avoid interactive prompt.")
-        trash_note = " and empty OS Trash/Recycle Bin" if include_trash else ""
         try:
             answer = input(
-                f"\nDelete {summary.total_files_found:,} file(s) "
-                f"({format_bytes(summary.total_bytes_found)}){trash_note}? [y/N]: "
+                f"\nDelete {summary.total_files_found:,} temporary file(s)/log(s) "
+                f"({format_bytes(summary.total_bytes_found)})? [y/N]: "
             ).strip().lower()
         except (EOFError, KeyboardInterrupt):
             print("\nCancelled. No files were deleted.")
@@ -321,7 +290,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("Cancelled. No files were deleted.")
             return 0
 
-    execute_clean(summary, include_trash=include_trash)
+    execute_clean(summary)
 
     if args.json:
         print(json.dumps(_summary_to_dict(summary), indent=2))

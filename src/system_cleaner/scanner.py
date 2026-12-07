@@ -47,7 +47,6 @@ def is_dangerous_path(path: Path) -> bool:
     except OSError:
         pass
 
-    norm = str(resolved).rstrip("\\/").lower()
     blocked_exact = {
         "/",
         "/bin",
@@ -58,6 +57,8 @@ def is_dangerous_path(path: Path) -> bool:
         "/lib",
         "/lib64",
         "/opt",
+        "/private/etc",
+        "/private/var",
         "/proc",
         "/root",
         "/sbin",
@@ -75,7 +76,11 @@ def is_dangerous_path(path: Path) -> bool:
         r"c:\program files (x86)",
         r"c:\users",
     }
-    return norm in blocked_exact
+    candidates = {
+        os.path.normpath(str(path)).rstrip("\\/").lower() or "/",
+        str(resolved).rstrip("\\/").lower() or "/",
+    }
+    return any(candidate in blocked_exact for candidate in candidates)
 
 
 def _matches_any_exclude(path: Path, root: Path, patterns: tuple[str, ...]) -> bool:

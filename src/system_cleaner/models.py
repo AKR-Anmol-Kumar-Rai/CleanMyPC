@@ -8,27 +8,14 @@ from pathlib import Path
 
 
 class CleanCategory(str, Enum):
-    """Logical categories of cleanable temporary or cache data."""
+    """Logical categories of cleanable temporary files and temporary logs."""
 
     TEMP = "temp"
-    CACHE = "cache"
-    BROWSERS = "browsers"
-    DEV = "dev"
     LOGS = "logs"
-    TRASH = "trash"
 
 
 DEFAULT_CATEGORIES: tuple[CleanCategory, ...] = (
     CleanCategory.TEMP,
-    CleanCategory.CACHE,
-    CleanCategory.LOGS,
-)
-
-ALL_SAFE_CATEGORIES: tuple[CleanCategory, ...] = (
-    CleanCategory.TEMP,
-    CleanCategory.CACHE,
-    CleanCategory.BROWSERS,
-    CleanCategory.DEV,
     CleanCategory.LOGS,
 )
 
@@ -80,8 +67,6 @@ class CleanSummary:
     items: list[ScanItem] = field(default_factory=list)
     empty_dirs: list[tuple[Path, Path, CleanCategory]] = field(default_factory=list)
     categories: dict[CleanCategory, CategoryReport] = field(default_factory=dict)
-    trash_emptied: bool = False
-    trash_message: str = ""
 
     @property
     def total_files_found(self) -> int:

@@ -27,7 +27,7 @@ ClearSpace targets only temporary files (`temp`) and temporary diagnostic logs (
 
 | Category | Windows | macOS | Linux |
 |---|---|---|---|
-| **Temporary Files** | `%TEMP%`, `%TMP%`, `%LOCALAPPDATA%\Temp`, `C:\Windows\Temp`, `CrashDumps`, `WER\ReportArchive`, `WER\ReportQueue`, `SquirrelTemp` | User-owned files in `/tmp`, `/private/var/tmp`, `$TMPDIR` | User-owned files in `/tmp`, `/var/tmp` |
+| **Temporary Files** | `%TEMP%`, `%TMP%`, `%LOCALAPPDATA%\Temp`, `C:\Windows\Temp`, `CrashDumps`, `WER\ReportArchive`, `WER\ReportQueue`, `SquirrelTemp` | User-owned files in `/private/tmp`, `/private/var/tmp`, `$TMPDIR` | User-owned files in `/tmp`, `/var/tmp` |
 | **Temporary Logs** | `WER\Temp`, `npm-cache\_logs`, `pip\log` | `~/Library/Logs`, `~/.npm/_logs`, `~/Library/Caches/pip/log` | `~/.npm/_logs`, `~/.cache/pip/log`, `~/.local/share/xorg/*.old` |
 
 ### 🛡️ What ClearSpace Never Touches

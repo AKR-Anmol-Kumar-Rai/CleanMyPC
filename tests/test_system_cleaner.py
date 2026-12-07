@@ -37,6 +37,17 @@ class SystemCleanerTests(unittest.TestCase):
         else:
             self.assertTrue(is_dangerous_path(Path("/")))
             self.assertTrue(is_dangerous_path(Path("/etc")))
+            self.assertTrue(is_dangerous_path(Path("/private/etc")))
+            self.assertTrue(is_dangerous_path(Path("/private/var")))
+
+    def test_dangerous_paths_blocked_macos_symlink_resolution(self) -> None:
+        fake_etc = mock.MagicMock(spec=Path)
+        fake_etc.__str__ = mock.Mock(return_value="/etc")
+        fake_resolved = mock.MagicMock(spec=Path)
+        fake_resolved.parent = Path("/private")
+        fake_resolved.__str__ = mock.Mock(return_value="/private/etc")
+        fake_etc.resolve.return_value = fake_resolved
+        self.assertTrue(is_dangerous_path(fake_etc))
 
     def test_dry_run_preserves_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -92,10 +103,10 @@ class SystemCleanerTests(unittest.TestCase):
 
     def test_min_age_and_exclude_patterns(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "cache"
+            root = Path(tmp) / "temp_logs"
             root.mkdir()
-            old_file = root / "old.cache"
-            new_file = root / "new.cache"
+            old_file = root / "old.log"
+            new_file = root / "new.log"
             keep_file = root / "keep_me.lock"
 
             old_file.write_bytes(b"old")
@@ -107,8 +118,8 @@ class SystemCleanerTests(unittest.TestCase):
             os.utime(keep_file, (ten_days_ago, ten_days_ago))
 
             target = TargetSpec(
-                name="Test Cache",
-                category=CleanCategory.CACHE,
+                name="Test Logs",
+                category=CleanCategory.LOGS,
                 path=root,
                 description="Test target",
             )
@@ -127,23 +138,23 @@ class SystemCleanerTests(unittest.TestCase):
 
     def test_glob_non_recursive_target(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            explorer = Path(tmp) / "explorer"
-            nested = explorer / "sub"
+            log_dir = Path(tmp) / "xorg"
+            nested = log_dir / "sub"
             nested.mkdir(parents=True)
-            thumb = explorer / "thumbcache_256.db"
-            other = explorer / "desktop.ini"
-            nested_thumb = nested / "thumbcache_96.db"
+            old_log = log_dir / "Xorg.0.log.old"
+            active_log = log_dir / "Xorg.0.log"
+            nested_old = nested / "nested.old"
 
-            thumb.write_bytes(b"thumb")
-            other.write_bytes(b"keep")
-            nested_thumb.write_bytes(b"nested")
+            old_log.write_bytes(b"old")
+            active_log.write_bytes(b"active")
+            nested_old.write_bytes(b"nested")
 
             target = TargetSpec(
-                name="Thumbs",
-                category=CleanCategory.CACHE,
-                path=explorer,
-                description="Thumbs",
-                glob_pattern="thumbcache_*.db",
+                name="Old Logs",
+                category=CleanCategory.LOGS,
+                path=log_dir,
+                description="Rotated old logs",
+                glob_pattern="*.old",
                 recursive=False,
                 delete_empty_dirs=False,
             )
@@ -151,9 +162,9 @@ class SystemCleanerTests(unittest.TestCase):
             execute_clean(summary)
 
             self.assertEqual(summary.total_files_deleted, 1)
-            self.assertFalse(thumb.exists())
-            self.assertTrue(other.exists())
-            self.assertTrue(nested_thumb.exists())
+            self.assertFalse(old_log.exists())
+            self.assertTrue(active_log.exists())
+            self.assertTrue(nested_old.exists())
 
     def test_symlink_is_not_followed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -261,12 +272,12 @@ class SystemCleanerTests(unittest.TestCase):
             self.assertEqual(summary.total_files_found, 0)
             self.assertEqual(summary.total_skipped_locked, 1)
 
-    def test_discover_targets_across_platforms(self) -> None:
+    def test_discover_targets_only_temp_and_logs(self) -> None:
         for plat in ("win32", "darwin", "linux"):
             targets = discover_targets(platform_name=plat)
             self.assertGreater(len(targets), 0)
             categories = {t.category for t in targets}
-            self.assertIn(CleanCategory.TEMP, categories)
+            self.assertEqual(categories, {CleanCategory.TEMP, CleanCategory.LOGS})
 
     def test_cli_dry_run_json_and_list_targets(self) -> None:
         buf = io.StringIO()
@@ -276,6 +287,7 @@ class SystemCleanerTests(unittest.TestCase):
         parsed = json.loads(buf.getvalue())
         self.assertIsInstance(parsed, list)
         self.assertGreater(len(parsed), 0)
+        self.assertTrue(all(item["category"] in ("temp", "logs") for item in parsed))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "cli_temp"

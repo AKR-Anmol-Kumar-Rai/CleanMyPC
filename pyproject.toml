@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "system-cleaner"
 version = "1.0.0"
-description = "Safe, zero-dependency cross-platform CLI to clean temporary files and reclaim disk space."
+description = "Safe, zero-dependency cross-platform CLI to clean temporary files and temporary logs only."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.9"
-keywords = ["cleanup", "disk-space", "temporary-files", "cache", "cli"]
+keywords = ["cleanup", "disk-space", "temporary-files", "logs", "cli"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
